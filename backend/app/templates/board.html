@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Канбан — Сервис управления задачами</title>
+<style>
+  :root {
+    --bg: #eef2f7;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --todo: #3b82f6;
+    --progress: #f59e0b;
+    --review: #8b5cf6;
+    --done: #10b981;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    margin: 0;
+    padding: 28px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .toolbar input, .toolbar select {
+    padding: 9px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 13px;
+    background: #fff;
+  }
+  .toolbar input[name="title"] { min-width: 220px; }
+  .toolbar input[name="description"] { min-width: 240px; }
+  .toolbar button {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    padding: 9px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .toolbar button:hover { background: #1d4ed8; }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) { .board { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 700px)  { .board { grid-template-columns: 1fr; } }
+
+  .col {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .06);
+    border-top: 5px solid var(--todo);
+    min-height: 120px;
+  }
+  .col.in_progress { border-top-color: var(--progress); }
+  .col.review { border-top-color: var(--review); }
+  .col.done { border-top-color: var(--done); }
+
+  .col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .col-head h3 { margin: 0; font-size: 15px; letter-spacing: .3px; }
+  .col-count {
+    font-size: 12px; color: #fff; background: var(--todo);
+    padding: 2px 9px; border-radius: 12px; font-weight: 600;
+  }
+  .col.in_progress .col-count { background: var(--progress); }
+  .col.review .col-count { background: var(--review); }
+  .col.done .col-count { background: var(--done); }
+
+  .task {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .task:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15,23,42,.08); }
+  .task-title { font-weight: 700; margin-bottom: 6px; }
+  .task-desc { color: var(--muted); margin-bottom: 8px; line-height: 1.35; }
+
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 600; }
+  .badge.high { background: #fee2e2; color: #991b1b; }
+  .badge.normal { background: #e0e7ff; color: #3730a3; }
+  .badge.low { background: #f3f4f6; color: #374151; }
+
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions form { display: inline; }
+  .actions button {
+    font-size: 11px; padding: 4px 8px; border-radius: 6px;
+    border: 1px solid #d1d5db; background: #fff; cursor: pointer; color: #374151;
+  }
+  .actions button:hover { background: #f3f4f6; }
+
+  .empty {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    padding: 14px 0;
+  }
+</style>
+</head>
+<body>
+
+  <h1>Сервис управления задачами — Канбан</h1>
+  <div class="subtitle">MVP: задачи, статусы, приоритеты</div>
+
+  <form class="toolbar" method="post" action="/ui/tasks">
+    <input type="text" name="title" placeholder="Заголовок задачи" required>
+    <input type="text" name="description" placeholder="Описание (необязательно)">
+    <select name="priority">
+      <option value="normal">normal</option>
+      <option value="high">high</option>
+      <option value="low">low</option>
+    </select>
+    <button type="submit">+ Добавить задачу</button>
+  </form>
+
+  <div class="board">
+    {% for key, title in [('todo','To Do'), ('in_progress','In Progress'), ('review','Review'), ('done','Done')] %}
+    <div class="col {{ key }}">
+      <div class="col-head">
+        <h3>{{ title }}</h3>
+        <span class="col-count">{{ columns[key]|length }}</span>
+      </div>
+      {% if columns[key] %}
+        {% for t in columns[key] %}
+          <div class="task">
+            <div class="task-title">{{ t.title }}</div>
+            {% if t.description %}
+              <div class="task-desc">{{ t.description }}</div>
+            {% endif %}
+            <div class="badges">
+              <span class="badge {{ t.priority }}">{{ t.priority }}</span>
+            </div>
+            <div class="actions">
+              {% if t.status != 'todo' %}
+                <form method="post" action="/ui/tasks/{{ t.id }}/status"><input type="hidden" name="status" value="todo"><button>← To Do</button></form>
+              {% endif %}
+              {% if t.status != 'in_progress' %}
+                <form method="post" action="/ui/tasks/{{ t.id }}/status"><input type="hidden" name="status" value="in_progress"><button>In Progress →</button></form>
+              {% endif %}
+              {% if t.status != 'review' %}
+                <form method="post" action="/ui/tasks/{{ t.id }}/status"><input type="hidden" name="status" value="review"><button>Review →</button></form>
+              {% endif %}
+              {% if t.status != 'done' %}
+                <form method="post" action="/ui/tasks/{{ t.id }}/status"><input type="hidden" name="status" value="done"><button>Done →</button></form>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">Нет задач</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+</body>
+</html>
